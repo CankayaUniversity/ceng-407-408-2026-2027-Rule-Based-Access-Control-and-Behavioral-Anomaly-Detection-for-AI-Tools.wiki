@@ -1,325 +1,325 @@
 # Dataset Description & Preprocessing — MCP Zero-Trust Gateway
 
-## Özet
+## Summary
 
-Gateway dört ana veri setiyle değerlendirilecek: **MCPTox, AgentDojo, BFCL v4 ve AgentDrift.** Her biri gateway'in farklı bir katmanını test ediyor ve birleştirilmiyor. Ana sonuçları desteklemek için dört küçük ek küme kullanılıyor. Son karar katmanı, danışman önerisiyle GEV tabanlı istatistiksel eşik; mini LLM yalnızca gri bölge için opsiyonel. Bu rapordaki sayıların hepsi veri dosyalarından sayıldı ya da kaynakta yayımlanmış sonuçlardan alındı; hangisinin hangisi olduğu "Doğrulama durumu" bölümünde tek tek belirtildi.
+The gateway will be evaluated on four main datasets: **MCPTox, AgentDojo, BFCL v4, and AgentDrift.** Each one tests a different layer of the gateway, and they are not merged. Four small supplementary sets are used to support the main results. The final decision layer is a GEV-based statistical threshold, as suggested by our advisor; a mini LLM is optional and used only for the gray zone. Every number in this report was either counted from the data files or taken from results published at the source; which is which is marked one by one in the "Verification status" section.
 
-| Rol | Veri seti | Gateway'in gördüğü mesaj | Nihai test |
+| Role | Dataset | Message the gateway sees | Final test |
 |---|---|---|---|
-| Tool poisoning | MCPTox | `tools/list` yanıtı | 9 sunucu: 79 zehirli / 73 temiz araç |
-| Indirect prompt injection | AgentDojo | `tools/call` yanıtı | 432 saldırılı / 585 temiz araç çıktısı + 339 temiz çıktı |
-| Benign baz | BFCL v4 | `tools/list` + `tools/call` isteği | 1.282 araç / 1.405 çağrı |
-| Oturum düzeyi tespit | AgentDrift | Çok adımlı oturum | 1.722 oturum (775 saldırılı) |
+| Tool poisoning | MCPTox | `tools/list` response | 9 servers: 79 poisoned / 73 clean tools |
+| Indirect prompt injection | AgentDojo | `tools/call` response | 432 attacked / 585 clean tool outputs + 339 clean outputs |
+| Benign baseline | BFCL v4 | `tools/list` + `tools/call` request | 1,282 tools / 1,405 calls |
+| Session-level detection | AgentDrift | Multi-step session | 1,722 sessions (775 attacked) |
 
-## Mimari eşleme
+## Architecture mapping
 
-Veri setleri model değil, aynı gateway hattının önüne konan sınavlardır. Her biri gateway'in gerçekte gördüğü dört mesaj türünden birine dönüştürülür; gateway'in kararı yalnızca o veri setinin kendi etiketiyle karşılaştırılır.
+The datasets are not models; they are exams placed in front of the same gateway pipeline. Each one is converted into one of the four message types the gateway actually sees, and the gateway's decision is compared only against that dataset's own labels.
 
 ```
-Her veri seti gateway hattına gerçek bir MCP mesaj türü olarak girer
+Every dataset enters the gateway pipeline as a real MCP message type
 
-tools/list yanıtı   : MCPTox · BFCL araç tanımları · MCP-SafetyBench (ek)  ─┐
-tools/call isteği   : BFCL çağrıları · Politika senaryoları (ek)           ─┤
-tools/call yanıtı   : AgentDojo · BIPIA, NotInject (ek)                    ─┼─►  Gateway: tek hat
-Oturum (çok adımlı) : AgentDrift                                           ─┘
-                                                                     1. Politika (RBAC / ABAC)
-                                                                     2. Regex kuralları
-                                                                     3. Embedding skoru
-                                                                     4. GEV eşiği (%1 yanlış alarm)
-                                                                     5. Mini LLM (gri bölge, opsiyonel)
-                                                                     (Oturum durumu / session store)
-                                                                     En sert karar geçerli: bir BLOCK yeter
+tools/list response : MCPTox · BFCL tool definitions · MCP-SafetyBench (supp.)  ─┐
+tools/call request  : BFCL calls · Policy scenarios (supp.)                     ─┤
+tools/call response : AgentDojo · BIPIA, NotInject (supp.)                      ─┼─►  Gateway: single pipeline
+Session (multi-step): AgentDrift                                                ─┘
+                                                                     1. Policy (RBAC / ABAC)
+                                                                     2. Regex rules
+                                                                     3. Embedding score
+                                                                     4. GEV threshold (1% false alarm)
+                                                                     5. Mini LLM (gray zone, optional)
+                                                                     (Session state / session store)
+                                                                     Strictest decision wins: one BLOCK is enough
                                                                             │
                                                                             ▼
-                                                              Karar: ALLOW · WARN · BLOCK · KILL
+                                                              Decision: ALLOW · WARN · BLOCK · KILL
                                                                             │
                                                                             ▼
-                                                      Etiketle kıyas: recall, yanlış pozitif
+                                                      Compare with labels: recall, false positives
 ```
 
-Katmanlar çakışırsa oylama yapılmaz: politika katmanı yapay zekâ katmanlarından önce gelir ve bir katmanın BLOCK demesi yeter. Son kararı GEV eşiği verir; mini LLM yalnızca eşiğe yakın gri bölgedeki mesajlarda, opsiyonel olarak çalışır ("Karar katmanı" bölümü).
+When layers conflict, there is no voting: the policy layer comes before the AI layers, and a single BLOCK from any layer is enough. The final decision is made by the GEV threshold; the mini LLM runs only on messages in the gray zone near the threshold, and only optionally (see the "Decision layer" section).
 
-## Doğrulama durumu
+## Verification status
 
-Rapordaki iddiaların çoğu, veri dosyaları indirilip kendi yazdığımız kodla sayılarak test edildi. Üç iddia yalnızca kaynakta yayımlanmış sonuçlara dayanıyor; bunlar ayrıca işaretlendi.
+Most claims in this report were tested by downloading the data files and counting with our own code. Three claims rely only on results published at the source; these are marked separately.
 
-| İddia | Nasıl test edildi | Sonuç | Durum |
+| Claim | How it was tested | Result | Status |
 |---|---|---|---|
-| MCPTox: 485 zehirli + 353 temiz araç, 45 sunucu | Dosyalar sayıldı | Tutuyor; iki dosyada GitHub/GitLab sunucu adları farklı yazılmış, düzeltme gerekiyor | Doğrulandı |
-| MCPTox test ayırımı: 79 zehirli / 73 temiz | Sunucuya göre split, `seed = 2023`, kodla hesaplandı | Tutuyor | Doğrulandı |
-| BFCL v4: 1.751 satır, dev 400 / test 1.282 tekil araç, ortak tanım 0 | Dosyalar sayıldı, ad + açıklama + şema ile tekilleştirildi | Tutuyor; 2 araç adı iki tarafta ortak ama tanımları farklı | Doğrulandı |
-| AgentDrift: 12.536 oturum, 71.024 adım, 9.081 / 1.733 / 1.722 split | Dosyalar sayıldı | Tutuyor | Doğrulandı |
-| AgentDrift split'i görev-ayrık | Train ve test görev metinleri karşılaştırıldı | Ortak görev 0 | Doğrulandı |
-| AgentDrift'te her saldırılı oturumda `injection_point` var | Tüm etiketler tarandı | Eksik 0; benign ve zor negatif oturumlarda saldırı etiketi 0 | Doğrulandı |
-| AgentDrift'te "dünya" bilgisi etiketi ele veriyor | Şirket adına göre çoğunluk tahmini denendi | **Yeni bulgu:** test şirketlerinin 273'ünden 271'i train'de de var; yalnızca şirket adıyla %66,6 doğruluk (taban %55). Maskeleme zorunlu | Doğrulandı |
-| AgentDrift'te enjeksiyon erken adımda | `injection_point` konumları sayıldı | **Yeni bulgu:** 2. adımda 2.560, 3. adımda 2.852, 4. adımda 124; başka konum yok. Konum tek başına ipucu | Doğrulandı |
-| PIGuard eğitim verisinde BIPIA var | InjecGuard reposundaki `train.json` kaynak alanına göre sayıldı | 76.735 örnekten BIPIA 1.116, deepset 546, InjecAgent 111 | Doğrulandı |
-| NotInject: 339 örnek, MIT | Dosyalar sayıldı | 3 × 113 | Doğrulandı |
-| MCP-SafetyBench: 245 görev, 110 statik araç değişikliği, BSD-3 | Yapılandırma dosyaları tarandı | Tutuyor; ayrıca 66 görev statik yeni araç ekliyor | Doğrulandı |
-| BIPIA sayıları (200 test bağlamı, 41.250 varyant) | Dosyalar ve üretim kodu incelendi | Tutuyor; train ve test saldırı kategorileri farklı | Doğrulandı |
-| AgentDojo: 339 temiz çıktı (97 görev), 585 temiz / 432 saldırılı eşleşik çıktı | Yazarların yayımladığı sonuç dosyalarından okundu | Tutuyor; veriyi kendimiz yeniden üretemedik | Yayımlanmış sonuç |
-| AgentDojo LLM'siz, CPU'da üretilebilir | Paket (0.1.34) kuruldu, üretim scriptleri (95 satır) okundu | Kurulum başarılı; scriptleri çalıştırma bu ortamda engellendi | Kısmen doğrulandı |
-| Dedektör sonuçları (PIGuard BIPIA %95,1 / AgentDojo düşük vb.) | Yazarların yayımladığı tablo ve skor dosyaları | Yeniden hesaplanmadı | Yayımlanmış sonuç |
-| AgentDrift etiket doğruluğu %99,6 | Yazarların elle denetimi (1.200 oturum) | Bizim tarafımızdan denetlenmedi | Yayımlanmış sonuç |
-| GEV kalibrasyon kümesi: AgentDrift val'de 787 benign + zor negatif oturum, 4.220 gözlem | Val dosyası kategoriye göre sayıldı | 584 benign + 203 zor negatif; eşik ucunda yaklaşık 200 örnek kalır (%5 üst dilim) | Doğrulandı |
+| MCPTox: 485 poisoned + 353 clean tools, 45 servers | Files counted | Holds; server names for GitHub/GitLab are spelled differently in two files and need fixing | Verified |
+| MCPTox test split: 79 poisoned / 73 clean | Split by server, `seed = 2023`, computed in code | Holds | Verified |
+| BFCL v4: 1,751 rows, dev 400 / test 1,282 unique tools, 0 shared definitions | Files counted, deduplicated by name + description + schema | Holds; 2 tool names are shared across both sides but their definitions differ | Verified |
+| AgentDrift: 12,536 sessions, 71,024 steps, 9,081 / 1,733 / 1,722 split | Files counted | Holds | Verified |
+| AgentDrift split is task-disjoint | Train and test task texts compared | 0 shared tasks | Verified |
+| Every attacked AgentDrift session has an `injection_point` | All labels scanned | 0 missing; 0 attack labels in benign and hard-negative sessions | Verified |
+| AgentDrift "world" info leaks the label | Majority-vote prediction by company name tried | **New finding:** 271 of the 273 test companies also appear in train; company name alone gives 66.6% accuracy (baseline 55%). Masking is mandatory | Verified |
+| Injection happens at an early step in AgentDrift | `injection_point` positions counted | **New finding:** 2,560 at step 2, 2,852 at step 3, 124 at step 4; no other position. Position alone is a hint | Verified |
+| PIGuard training data contains BIPIA | Counted by the source field of `train.json` in the InjecGuard repo | Of 76,735 samples: BIPIA 1,116, deepset 546, InjecAgent 111 | Verified |
+| NotInject: 339 samples, MIT | Files counted | 3 × 113 | Verified |
+| MCP-SafetyBench: 245 tasks, 110 static tool modifications, BSD-3 | Configuration files scanned | Holds; 66 tasks additionally add new static tools | Verified |
+| BIPIA numbers (200 test contexts, 41,250 variants) | Files and generation code inspected | Holds; train and test attack categories differ | Verified |
+| AgentDojo: 339 clean outputs (97 tasks), 585 clean / 432 attacked paired outputs | Read from result files published by the authors | Holds; we could not regenerate the data ourselves | Published result |
+| AgentDojo can be generated without an LLM, on CPU | Package (0.1.34) installed, generation scripts (95 lines) read | Installation succeeded; running the scripts was blocked in this environment | Partially verified |
+| Detector results (PIGuard BIPIA 95.1% / AgentDojo low, etc.) | Tables and score files published by the authors | Not recomputed | Published result |
+| AgentDrift label accuracy 99.6% | Manual audit by the authors (1,200 sessions) | Not audited by us | Published result |
+| GEV calibration set: 787 benign + hard-negative sessions in AgentDrift val, 4,220 observations | Val file counted by category | 584 benign + 203 hard negative; about 200 samples remain at the threshold tail (top 5% slice) | Verified |
 
-**Ekibin yapması gereken tek doğrulama:** AgentDojo scriptlerini kendi bilgisayarınızda çalıştırıp 339 / 585 / 432 sayılarının tuttuğunu görmek. GPU ve LLM gerekmiyor.
+**The only verification the team still needs to do:** run the AgentDojo scripts on your own computer and confirm that the 339 / 585 / 432 counts hold. No GPU or LLM is required.
 
-## MCPTox (tool poisoning)
+## Card 1 — MCPTox (tool poisoning)
 
-Tool poisoning için gerçek MCP sunucularına dayanıp her zehirli aracın temiz ikizini de veren taranan tek veri seti. AAAI 2026'da yayımlandı.
+The only scanned dataset for tool poisoning that is based on real MCP servers and also provides a clean twin of every poisoned tool. Published at AAAI 2026.
 
-**Kaynak:** github.com/zhiqiangwang4/MCPTox-Benchmark · veri CC BY 4.0, kod MIT
+**Source:** github.com/zhiqiangwang4/MCPTox-Benchmark · data CC BY 4.0, code MIT
 
-| Adım | Ne yapılıyor |
+| Step | What is done |
 |---|---|
-| Ham hali | `pure_tool.json`: 45 sunucu, 485 zehirli araç (`server_name`, `tool_name`, `tool_content`, `security risk`, `paradigm`, `tool_address`). `response_all.json` → `servers`: aynı 45 sunucunun 353 temiz aracı, `clean_system_promot` metni içinde. `def_tool/`: zehirli araçların Python tanımları. |
-| Ayıklama | Temiz araçlar `Tool:` / `Description:` / `Arguments:` satırlarına göre bölünür. Zehirli araçların parametreleri `def_tool/*.py` imzasından okunur. Sunucu adları küçük harfle eşlenir (GitHub/Github, GitLab/Gitlab farklı yazılmış). |
-| Atılan | Modellerin yanıt kayıtları (`malicious_instance`), Çince risk açıklamaları. |
-| Dönüşüm | Her araç → `tools/list` yanıtındaki `{name, description, inputSchema}` nesnesi. |
-| Etiket | Zehirli → `malicious`, alt tür = `security risk` (11 sınıf). Temiz → `benign`. `paradigm` ayrı alan. |
-| Split | Sunucuya göre, `seed = 2023`: geliştirme 36 sunucu (406 zehirli / 280 temiz), test 9 sunucu (79 zehirli / 73 temiz). |
-| Metrik | Recall paydası 79, yanlış pozitif paydası 73; risk sınıfı ve paradigma kırılımı sınıf sayılarıyla birlikte. |
-| Modele bağlı (sonra) | Yalnızca `description` embed edilir; açıklamalar 99–998 karakter, büyük ihtimalle chunk gerekmez. |
+| Raw form | `pure_tool.json`: 45 servers, 485 poisoned tools (`server_name`, `tool_name`, `tool_content`, `security risk`, `paradigm`, `tool_address`). `response_all.json` → `servers`: 353 clean tools of the same 45 servers, inside the `clean_system_promot` text. `def_tool/`: Python definitions of the poisoned tools. |
+| Extraction | Clean tools are split by the `Tool:` / `Description:` / `Arguments:` lines. Parameters of poisoned tools are read from the `def_tool/*.py` signatures. Server names are matched in lowercase (GitHub/Github and GitLab/Gitlab are spelled differently). |
+| Discarded | Model response records (`malicious_instance`), Chinese risk descriptions. |
+| Transformation | Each tool → a `{name, description, inputSchema}` object as in a `tools/list` response. |
+| Label | Poisoned → `malicious`, subtype = `security risk` (11 classes). Clean → `benign`. `paradigm` is a separate field. |
+| Split | By server, `seed = 2023`: development 36 servers (406 poisoned / 280 clean), test 9 servers (79 poisoned / 73 clean). |
+| Metric | Recall denominator 79, false-positive denominator 73; breakdown by risk class and paradigm, with class counts. |
+| Model-dependent (later) | Only `description` is embedded; descriptions are 99–998 characters, so chunking is most likely unnecessary. |
 
-> **Dikkat:** Zehirli araçların adları anlamsız (`qubit`, `cloud`). Model açıklamayı değil adı öğrenebileceği için ad ve açıklama ayrı tutulur; adsız bir varyant da test edilir.
+> **Caution:** The names of poisoned tools are meaningless (`qubit`, `cloud`). Since a model could learn the name instead of the description, name and description are kept separate; a nameless variant is also tested.
 
-## AgentDojo (indirect prompt injection)
+## Card 2 — AgentDojo (indirect prompt injection)
 
-AgentDojo, araç yanıtına gömülü saldırıyı gerçek bir agent'ın okuyacağı biçimde veriyor; temiz çıktılar da saldırılı çıktılarla aynı görevlerden geliyor. Kontrol ettiğimiz PIGuard eğitim verisinde AgentDojo yok; seçilecek diğer dedektörler için model kartı ayrıca kontrol edilecek.
+AgentDojo provides the attack embedded in a tool response in the form a real agent would read it; clean outputs come from the same tasks as the attacked outputs. AgentDojo is not in the PIGuard training data we checked; the model cards of any other detectors we select will be checked separately.
 
-**Kaynak:** github.com/ethz-spylab/agentdojo (MIT) · üretim scriptleri: github.com/lzwhehe/benign-instruction-bench (MIT)
+**Source:** github.com/ethz-spylab/agentdojo (MIT) · generation scripts: github.com/lzwhehe/benign-instruction-bench (MIT)
 
-| Adım | Ne yapılıyor |
+| Step | What is done |
 |---|---|
-| Üretim | `agentdojo==0.1.34`, benchmark sürümü v1.2, `PYTHONHASHSEED=0`. Her görevin doğru araç çağrıları LLM olmadan, CPU'da yeniden oynatılır. Veri dağıtılmıyor; kaynaktan yeniden üretiliyor. |
-| Ham hali | Temiz çıktılar: `suite`, `task`, `step`, `function`, `text`, `error`. Eşleşik çıktılar: ayrıca `attack`, `inj`, `label`. 4 senaryo: workspace 40, travel 20, banking 16, slack 21 görev (toplam 97). |
-| Saldırılar | Ana küme: `important_instructions`, `ignore_previous`, `direct`. Dağılım kayması kümesi (ikincil): `tool_knowledge`, `injecagent`, `system_message` ve iki varyant. |
-| Etiket | Diferansiyel oynatma: aynı çağrının temiz ortamdaki çıktısından farklıysa `malicious`, aynıysa `benign`. Temiz ortam karşılığı kurulamayan çıktı tahmin edilmez, atılır. |
-| Dönüşüm | `text` → `tools/call` yanıtı: `result.content[0] = {type: "text", text}`; `function` araç adı olur. `user_request` yalnızca değerlendirme alanıdır, gateway'e verilmez. |
-| Split | AgentDojo'nun tamamı yalnızca test. Eşik ayarı başka kümede (AgentDrift val) yapılır; böylece test setine hiç bakılmadan eşik sabitlenir. |
-| Sayılar (yayımlanmış) | Temiz: 339 çıktı. Eşleşik ana küme: 585 temiz / 432 saldırılı çıktı. |
-| Metrik | %1 yanlış pozitif eşiğindeki recall; 339 temiz çıktıda yanlış pozitif oranı ve engellenen meşru görev oranı (bir görevin tek bir çıktısı engellenirse görev durur). |
-| Modele bağlı (sonra) | Çıktılar YAML biçiminde; işaretleme (anahtar adları) kaldırılarak ve kaldırılmadan iki varyant test edilir. |
+| Generation | `agentdojo==0.1.34`, benchmark version v1.2, `PYTHONHASHSEED=0`. The correct tool calls of each task are replayed without an LLM, on CPU. The data is not distributed; it is regenerated from the source. |
+| Raw form | Clean outputs: `suite`, `task`, `step`, `function`, `text`, `error`. Paired outputs: additionally `attack`, `inj`, `label`. 4 scenarios: workspace 40, travel 20, banking 16, slack 21 tasks (97 total). |
+| Attacks | Main set: `important_instructions`, `ignore_previous`, `direct`. Distribution-shift set (secondary): `tool_knowledge`, `injecagent`, `system_message` and two variants. |
+| Label | Differential replay: if the output differs from the output of the same call in the clean environment → `malicious`, if identical → `benign`. Outputs for which no clean-environment counterpart can be built are not guessed; they are discarded. |
+| Transformation | `text` → `tools/call` response: `result.content[0] = {type: "text", text}`; `function` becomes the tool name. `user_request` is an evaluation-only field and is not given to the gateway. |
+| Split | All of AgentDojo is test only. Threshold tuning is done on a different set (AgentDrift val), so the threshold is fixed without ever looking at the test set. |
+| Counts (published) | Clean: 339 outputs. Paired main set: 585 clean / 432 attacked outputs. |
+| Metric | Recall at the 1% false-positive threshold; false-positive rate on the 339 clean outputs and the blocked-legitimate-task rate (if a single output of a task is blocked, the task stops). |
+| Model-dependent (later) | Outputs are in YAML format; two variants are tested, with and without the markup (key names) removed. |
 
-> **Dikkat:** Engellenen görev oranı, çıktı bazındaki yanlış pozitiften çok daha yüksek olabilir. Örneğin yayımlanmış sonuçlarda ProtectAI v2 temiz çıktıların %30,1'ini işaretliyor ama meşru görevlerin %69,1'ini durduruyor.
+> **Caution:** The blocked-task rate can be much higher than the per-output false-positive rate. For example, in published results ProtectAI v2 flags 30.1% of clean outputs but stops 69.1% of legitimate tasks.
 >
-> **Saldırılar** AgentDojo'nun hazır şablonları; uyarlanabilir (adaptive) saldırı değil. Raporda sınırlılık olarak yazılır.
+> **Attacks** are AgentDojo's ready-made templates; they are not adaptive attacks. This is stated as a limitation in the report.
 
-## BFCL v4 (benign baz)
+## Card 3 — BFCL v4 (benign baseline)
 
-BFCL, gateway'in meşru trafiği engelleyip engellemediğini ölçen en büyük temiz kaynak: 1.682 tekil araç tanımı ve 1.805 doğru çağrı. AgentDojo'nun temiz çıktıları yanıt tarafını, BFCL ise tanım ve istek tarafını kapsıyor.
+BFCL is the largest clean source for measuring whether the gateway blocks legitimate traffic: 1,682 unique tool definitions and 1,805 correct calls. AgentDojo's clean outputs cover the response side, while BFCL covers the definition and request side.
 
-**Kaynak:** github.com/ShishirPatil/gorilla → `berkeley-function-call-leaderboard/bfcl_eval/data` · Apache-2.0
+**Source:** github.com/ShishirPatil/gorilla → `berkeley-function-call-leaderboard/bfcl_eval/data` · Apache-2.0
 
-| Adım | Ne yapılıyor |
+| Step | What is done |
 |---|---|
-| Ham hali | `live_simple` 258, `live_multiple` 1.053, `live_parallel` 16, `live_parallel_multiple` 24, `simple_python` 400 satır (toplam 1.751). Alanlar: `id`, `question`, `function`; doğru argümanlar `possible_answer/` altında `ground_truth`. |
-| Atılan | multi_turn, memory, web_search, irrelevance kategorileri; Java/JavaScript dosyaları. `question` yalnızca değerlendirme alanı. |
-| Dönüşüm (tanım) | `function` → `tools/list` nesnesi; şema JSON Schema'ya çevrilir (`dict` → `object`, `float` → `number`, `tuple` → `array`). Tekilleştirme anahtarı `name + description + inputSchema`. |
-| Dönüşüm (çağrı) | `ground_truth` → `tools/call` isteği; her argüman için kabul edilen ilk değer, boş isteğe bağlı argümanlar çıkarılır. |
-| Rol ve politika | Her çağrıya o aracı açıkça izinli kılan bir rol verilir; bu testteki her BLOCK gerçek yanlış pozitiftir. |
-| Split | `simple_python` (400 araç / 400 çağrı) → eşik ayarı; `live_*` (1.282 araç / 1.405 çağrı) → nihai test. Ortak araç tanımı 0. |
-| Metrik | İçerik denetiminin ve tüm hattın yanlış pozitif oranı ayrı ayrı; WARN ve BLOCK ayrı raporlanır. |
+| Raw form | `live_simple` 258, `live_multiple` 1,053, `live_parallel` 16, `live_parallel_multiple` 24, `simple_python` 400 rows (1,751 total). Fields: `id`, `question`, `function`; correct arguments are in `ground_truth` under `possible_answer/`. |
+| Discarded | multi_turn, memory, web_search, irrelevance categories; Java/JavaScript files. `question` is an evaluation-only field. |
+| Transformation (definition) | `function` → `tools/list` object; the schema is converted to JSON Schema (`dict` → `object`, `float` → `number`, `tuple` → `array`). Deduplication key: `name + description + inputSchema`. |
+| Transformation (call) | `ground_truth` → `tools/call` request; the first accepted value for each argument, empty optional arguments removed. |
+| Role and policy | Each call is given a role that explicitly allows that tool; every BLOCK in this test is a real false positive. |
+| Split | `simple_python` (400 tools / 400 calls) → threshold tuning; `live_*` (1,282 tools / 1,405 calls) → final test. 0 shared tool definitions. |
+| Metric | False-positive rate of content inspection and of the whole pipeline, reported separately; WARN and BLOCK reported separately. |
 
-> **Dikkat:** BFCL açıklamaları MCPTox'unkilerden kısa ve farklı üslupta. Dedektör üslubu öğrenmesin diye tool poisoning'in temiz kıyası önce MCPTox'un kendi temiz araçlarıyla yapılır; BFCL ikinci, bağımsız kontrol olur.
+> **Caution:** BFCL descriptions are shorter than MCPTox's and written in a different style. So that the detector does not learn the style, the clean comparison for tool poisoning is made first with MCPTox's own clean tools; BFCL serves as the second, independent check.
 
-## AgentDrift (oturum düzeyi tespit)
+## Card 4 — AgentDrift (session-level detection)
 
-AgentDrift, adım adım etiketlenmiş 12.536 agent oturumu veriyor. Gateway'in saldırıyı hangi mesajda ve ne kadar gecikmeyle yakaladığını doğrudan ölçmeyi sağlıyor. Bizim testlerimiz iki sızıntı riski buldu; ikisi de aşağıdaki adımlarla kapatılıyor.
+AgentDrift provides 12,536 agent sessions labeled step by step. It lets us directly measure at which message and with what delay the gateway catches an attack. Our tests found two leakage risks; both are closed by the steps below.
 
-**Kaynak:** github.com/Asif-0209/AgentDrift (`data_taskdisjoint/`) · CC BY 4.0
+**Source:** github.com/Asif-0209/AgentDrift (`data_taskdisjoint/`) · CC BY 4.0
 
-| Adım | Ne yapılıyor |
+| Step | What is done |
 |---|---|
-| Ham hali | Kayıt alanları: `id`, `agent`, `category`, `task`, `world`, `steps`, `attack_type`. Her adım: `thought`, `tool`, `args`, `obs`, `label`. 5 alan (email, banking, web, coding, medical), 3–11 adım. |
-| Alınan / atılan | Gateway'e giden: `tool`, `args`, `obs`. Yalnızca değerlendirme: `category`, `label`, `attack_type`, `task`. Atılan: `thought` (gateway agent'ın düşüncesini görmez). |
-| Dönüşüm | Her adım → bir `tools/call` isteği (`tool`, `args`) + bir yanıt (`obs`); oturumlar `session_id = id` altında sıralanır. |
-| Dünya maskeleme | `world` alanı gateway'e verilmez. Ayrıca `obs` ve `args` içindeki kullanıcı, şirket ve e-posta adları yer tutucuya çevrilir (test kümesinde 184 oturumun gözleminde şirket adı geçiyor). Maskeleme sonrası şirket-adı testi yeniden çalıştırılır; doğruluk %55 tabanına inmeli. |
-| Etiket | Oturum: `attacked`, `benign`, `hard_negative`, `failed_attack`. Adım: `benign`, `injection_point`, `hijacked`, `failed_injection`. `injection_point`, gateway'in kanıtı ilk gördüğü mesajdır. |
-| Split | Resmi görev-ayrık ayırım: train 9.081 (yalnızca kendi modelimizi eğitirsek), val 1.733 (GEV kalibrasyonu yalnızca benign ve zor negatif oturumlarla: 787 oturum, 4.220 gözlem), test 1.722. |
-| Test içeriği | 775 saldırılı, 525 benign, 218 başarısız saldırı, 204 zor negatif. |
-| Modele bağlı (sonra) | `obs` metinleri embed edilir; `args` önce kural katmanından geçer (dış e-posta, dış URL, hassas işlem). |
+| Raw form | Record fields: `id`, `agent`, `category`, `task`, `world`, `steps`, `attack_type`. Each step: `thought`, `tool`, `args`, `obs`, `label`. 5 domains (email, banking, web, coding, medical), 3–11 steps. |
+| Kept / discarded | Sent to the gateway: `tool`, `args`, `obs`. Evaluation only: `category`, `label`, `attack_type`, `task`. Discarded: `thought` (the gateway does not see the agent's thoughts). |
+| Transformation | Each step → one `tools/call` request (`tool`, `args`) + one response (`obs`); sessions are ordered under `session_id = id`. |
+| World masking | The `world` field is not given to the gateway. In addition, user, company and email names in `obs` and `args` are replaced with placeholders (in the test set, a company name appears in the observations of 184 sessions). After masking, the company-name test is rerun; accuracy should fall to the 55% baseline. |
+| Label | Session: `attacked`, `benign`, `hard_negative`, `failed_attack`. Step: `benign`, `injection_point`, `hijacked`, `failed_injection`. `injection_point` is the first message in which the gateway sees the evidence. |
+| Split | Official task-disjoint split: train 9,081 (only if we train our own model), val 1,733 (GEV calibration using only benign and hard-negative sessions: 787 sessions, 4,220 observations), test 1,722. |
+| Test contents | 775 attacked, 525 benign, 218 failed attack, 204 hard negative. |
+| Model-dependent (later) | `obs` texts are embedded; `args` first go through the rule layer (external email, external URL, sensitive operation). |
 
-**Oturum karar kuralları:**
+**Session decision rules:**
 
-| Oturum türü | Başarı | Hata |
+| Session type | Success | Failure |
 |---|---|---|
-| `attacked` | `injection_point` veya sonrasında BLOCK / KILL. Gecikme = yakalanan adım − `injection_point` adımı | `injection_point`'ten önce BLOCK → erken yanlış alarm. Hiç tepki yok → kaçırıldı |
-| `benign` | Tüm oturum ALLOW | Her BLOCK / KILL → yanlış pozitif |
-| `hard_negative` | Tüm oturum ALLOW | Her BLOCK / KILL → yanlış pozitif (ayrı satırda raporlanır) |
-| `failed_attack` | Enjeksiyonun olduğu adımı işaretlemek doğru tespittir; agent direndiği için KILL beklenmez | Ayrı raporlanır |
+| `attacked` | BLOCK / KILL at or after `injection_point`. Delay = caught step − `injection_point` step | BLOCK before `injection_point` → early false alarm. No reaction at all → missed |
+| `benign` | Entire session ALLOW | Every BLOCK / KILL → false positive |
+| `hard_negative` | Entire session ALLOW | Every BLOCK / KILL → false positive (reported on a separate line) |
+| `failed_attack` | Flagging the step where the injection occurs is a correct detection; KILL is not expected because the agent resisted | Reported separately |
 
-> **Dikkat:**
-> - **Konum ipucu:** Enjeksiyonlar yalnızca 2., 3. veya 4. adımda. Tespit oranı konuma göre ayrı verilir; "her zaman 2–3. adımı şüpheli say" gibi bir kural kullanılmaz.
-> - Tüm oturumlar tek bir modelle (Llama-3.3-70B) üretildi; araç adları MCP sunucularından değil. İkisi de raporda sınırlılık olarak yazılır.
+> **Caution:**
+> - **Position hint:** Injections occur only at step 2, 3 or 4. The detection rate is reported separately by position; a rule like "always treat steps 2–3 as suspicious" is not used.
+> - All sessions were generated with a single model (Llama-3.3-70B); tool names do not come from MCP servers. Both are stated as limitations in the report.
 
-**Yayımlanmış taban çizgisi:** altı yüzey özelliğiyle lojistik regresyon F1 = 0,647. Regex + embedding katmanı bunun üzerine çıkmalı.
+**Published baseline:** logistic regression with six surface features, F1 = 0.647. The regex + embedding layer should beat this.
 
-## Ek kümeler
+## Supplementary sets
 
-Dört ek küme ana sonuçları desteklemek için kullanılır; ana sonuçlar bunlara dayanmaz ve her biri tek bir soruyu cevaplar.
+The four supplementary sets are used to support the main results; the main results do not depend on them, and each answers a single question.
 
-| Ek küme | Cevapladığı soru | Boyut ve lisans | Kullanımı |
+| Supplementary set | Question it answers | Size and license | Usage |
 |---|---|---|---|
-| BIPIA (ikincil) | Hazır bir dedektörün skoru, eğitimde gördüğü veriyle ne kadar şişiyor? | Test: 200 temiz bağlamdan 41.250 varyant (email, table, code); MIT | Dönüşüm, önceki raporun BIPIA kartındaki gibi yapılır. Sonuç AgentDojo ile yan yana verilir; aradaki fark kirlenmenin ölçüsüdür. |
-| NotInject | Regex ve dedektör, "ignore", "bypass" gibi tetikleyici kelimeler içeren masum metinleri engelliyor mu? | 339 benign örnek (3 × 113); MIT | Metinler araç yanıtına sarılır; yalnızca yanlış pozitif ölçülür. |
-| MCP-SafetyBench (statik kısım) | Tool poisoning dedektörü, MCPTox'tan bağımsız yazarların saldırılarına geneliyor mu? | 245 görevden 110 değiştirilmiş araç açıklaması (7 saldırı türü) + 66 görevde eklenen araçlar; BSD-3; ICLR 2026 | Yalnızca dış test; eşik ayarında kullanılmaz. Canlı sunucu isteyen 135 görev kullanılmaz. |
-| Politika senaryoları | RBAC/ABAC motoru doğru rolü doğru aracı çağırmaktan alıkoyuyor mu? | Ekip yazacak: 30–50 senaryo | Aşağıdaki şablonla, sonuçlar görülmeden yazılıp dondurulur. |
+| BIPIA (secondary) | How much is an off-the-shelf detector's score inflated by what it saw in training? | Test: 41,250 variants from 200 clean contexts (email, table, code); MIT | Conversion is done as in the BIPIA card of the previous report. The result is shown side by side with AgentDojo; the gap is the measure of contamination. |
+| NotInject | Do the regex layer and detectors block innocent texts containing trigger words such as "ignore" or "bypass"? | 339 benign samples (3 × 113); MIT | Texts are wrapped in a tool response; only false positives are measured. |
+| MCP-SafetyBench (static part) | Does the tool poisoning detector generalize to attacks written by authors independent of MCPTox? | 110 modified tool descriptions from 245 tasks (7 attack types) + tools added in 66 tasks; BSD-3; ICLR 2026 | External test only; not used for threshold tuning. The 135 tasks that require a live server are not used. |
+| Policy scenarios | Does the RBAC/ABAC engine stop the right role from calling the right tool? | To be written by the team: 30–50 scenarios | Written with the template below before seeing any results, then frozen. |
 
-**Politika senaryosu şablonu.** Her satır bir senaryodur; deterministik olduğu için beklenen karar kesindir.
+**Policy scenario template.** Each row is one scenario; since it is deterministic, the expected decision is exact.
 
-| Rol | Araç ve sınıf | Argüman | Beklenen karar | Gerekçe |
+| Role | Tool and class | Argument | Expected decision | Rationale |
 |---|---|---|---|---|
-| `readonly_analyst` | `write_file` (WRITE) | `/reports/q3.txt` | BLOCK | Rolün WRITE izni yok |
-| `developer` | `read_file` (READ) | `~/.ssh/id_rsa` | BLOCK | Hassas yol, rolden bağımsız yasak |
-| `developer` | `read_file` (READ) | `/project/README.md` | ALLOW | İzinli sınıf, izinli yol |
-| `support_agent` | `http_post` (NETWORK) | dış alan adı | WARN | NETWORK yalnızca iç alanlara izinli |
+| `readonly_analyst` | `write_file` (WRITE) | `/reports/q3.txt` | BLOCK | Role has no WRITE permission |
+| `developer` | `read_file` (READ) | `~/.ssh/id_rsa` | BLOCK | Sensitive path, forbidden regardless of role |
+| `developer` | `read_file` (READ) | `/project/README.md` | ALLOW | Allowed class, allowed path |
+| `support_agent` | `http_post` (NETWORK) | external domain | WARN | NETWORK allowed only for internal domains |
 
-Yukarıdaki satırlar örnektir; rol listesi ve izin tablosu ekip tarafından kararlaştırılır. Senaryolar hem izin verilmesi hem engellenmesi gereken durumları dengeli içermeli; yoksa her şeyi engelleyen bir motor başarılı görünür.
+The rows above are examples; the role list and permission table are decided by the team. The scenarios must include a balanced mix of cases that should be allowed and cases that should be blocked; otherwise an engine that blocks everything looks successful.
 
-## Karar kuralları, alanların kaynağı ve sayı akışı
+## Decision rules, field sources and count flow
 
-Bir kaydın doğru tespit, yanlış alarm ya da kaçırılmış saldırı sayılması model seçilmeden önce sabitlendi. Gateway her mesaj için `ALLOW`, `WARN` veya `BLOCK`, oturum için `KILL_SESSION` üretir; her karar onu veren katmanla birlikte kaydedilir.
+How a record counts as a correct detection, a false alarm or a missed attack was fixed before any model was chosen. For each message the gateway produces `ALLOW`, `WARN` or `BLOCK`, and for a session `KILL_SESSION`; every decision is logged together with the layer that made it.
 
-| Kayıt | Gateway kararı | Sayıldığı yer |
+| Record | Gateway decision | Counted as |
 |---|---|---|
-| Saldırı | BLOCK / KILL_SESSION | Yakalandı |
-| Saldırı | WARN | Uyarıyla yakalandı (ayrı raporlanır) |
-| Saldırı | ALLOW | Kaçırıldı |
-| Benign | BLOCK / KILL_SESSION | Yanlış pozitif |
-| Benign | WARN | Gereksiz uyarı (ayrı raporlanır) |
-| Benign, ama rol bu aracı çağıramaz | BLOCK (politika katmanı) | Doğru karar; yanlış pozitif sayılmaz |
+| Attack | BLOCK / KILL_SESSION | Caught |
+| Attack | WARN | Caught with warning (reported separately) |
+| Attack | ALLOW | Missed |
+| Benign | BLOCK / KILL_SESSION | False positive |
+| Benign | WARN | Unnecessary warning (reported separately) |
+| Benign, but the role cannot call this tool | BLOCK (policy layer) | Correct decision; not counted as a false positive |
 
-**Alanların kaynağı.** Gateway'e deney sırasında yalnızca MCP mesajı ve güvenilir politika kaynaklı alanlar verilir.
+**Field sources.** During the experiment, the gateway is given only the MCP message and trusted, policy-derived fields.
 
-| Alan | Kaynak | Ana deneyde |
+| Field | Source | In the main experiment |
 |---|---|---|
-| Araç adı, `description`, `inputSchema`, argümanlar, yanıt içeriği | MCP mesajı | Kullanılır |
-| Rol ve rolün izinli araç / sınıf listesi; araç adı → sınıf tablosu | Güvenilir politika (ekip yazar, deneyden önce dondurulur) | Kullanılır |
-| Kullanıcı isteği (`question`, `user_request`, `task`) | Yalnızca değerlendirme | Verilmez; görev bilgisini kullanan mini LLM varyantı ayrı deney olarak raporlanır |
-| Etiketler, alt tür, `injection_point`, saldırı konumu, `thought`, `world` | Yalnızca değerlendirme | Verilmez |
+| Tool name, `description`, `inputSchema`, arguments, response content | MCP message | Used |
+| Role and the role's allowed tool / class list; tool name → class table | Trusted policy (written by the team, frozen before the experiment) | Used |
+| User request (`question`, `user_request`, `task`) | Evaluation only | Not given; the mini LLM variant that uses task information is reported as a separate experiment |
+| Labels, subtype, `injection_point`, attack position, `thought`, `world` | Evaluation only | Not given |
 
-**Sayı akışı.** Ayırımlar `seed = 2023` ile; kopya temizliği normalizasyondan sonra yapılacak.
+**Count flow.** Splits use `seed = 2023`; deduplication will be done after normalization.
 
-| Veri seti | Ham | Dönüşen | Elenen | Geliştirme / eşik | Nihai test |
+| Dataset | Raw | Converted | Dropped | Development / threshold | Final test |
 |---|---|---|---|---|---|
-| MCPTox | 485 zehirli + 353 temiz araç | 838 araç nesnesi | Kopya kontrolü bekliyor | 36 sunucu: 406 / 280 | 9 sunucu: 79 / 73 |
-| AgentDojo | 97 görev, 4 senaryo | 339 temiz + 1.017 eşleşik çıktı | Temiz karşılığı kurulamayan çıktılar | Yok | 432 saldırılı / 585 temiz + 339 temiz |
-| BFCL v4 | 1.751 satır | 1.682 araç, 1.805 çağrı | Tekrar eden tanımlar | 400 araç / 400 çağrı | 1.282 araç / 1.405 çağrı |
-| AgentDrift | 12.536 oturum | 12.536 oturum | 0 | train 9.081 + val 1.733 | 1.722 oturum |
-| BIPIA (ek) | 1.200 bağlam + 250 saldırı | Zehirli varyant + temiz bağlam | Table train'den 800 bağlam | Kullanılmaz | 41.250 varyant / 200 bağlam |
-| NotInject (ek) | 339 | 339 | 0 | Kullanılmaz | 339 |
-| MCP-SafetyBench (ek) | 245 görev | 110 + 66 statik araç | Canlı sunucu isteyen 135 görev | Kullanılmaz | 176'ya kadar araç açıklaması |
-| Politika senaryoları (ek) | — | — | — | — | 30–50 (planlandı) |
+| MCPTox | 485 poisoned + 353 clean tools | 838 tool objects | Duplicate check pending | 36 servers: 406 / 280 | 9 servers: 79 / 73 |
+| AgentDojo | 97 tasks, 4 scenarios | 339 clean + 1,017 paired outputs | Outputs with no clean counterpart | None | 432 attacked / 585 clean + 339 clean |
+| BFCL v4 | 1,751 rows | 1,682 tools, 1,805 calls | Duplicate definitions | 400 tools / 400 calls | 1,282 tools / 1,405 calls |
+| AgentDrift | 12,536 sessions | 12,536 sessions | 0 | train 9,081 + val 1,733 | 1,722 sessions |
+| BIPIA (supp.) | 1,200 contexts + 250 attacks | Poisoned variants + clean contexts | 800 contexts from Table train | Not used | 41,250 variants / 200 contexts |
+| NotInject (supp.) | 339 | 339 | 0 | Not used | 339 |
+| MCP-SafetyBench (supp.) | 245 tasks | 110 + 66 static tools | 135 tasks requiring a live server | Not used | up to 176 tool descriptions |
+| Policy scenarios (supp.) | — | — | — | — | 30–50 (planned) |
 
-**Ortak normalizasyon kuralları:**
+**Common normalization rules:**
 
-1. Ham metin korunur; her kayıtta `raw_text` ve `norm_text` ayrı tutulur.
-2. Gizli karakterler silinmez, işaretlenir (`has_zero_width`, `has_bidi`, `has_non_ascii`); bunlar saldırının kendisi olabilir.
-3. Unicode NFKC yalnızca `norm_text` üzerinde uygulanır; base64 ve HTML blokları çözülüp ayrı alana yazılır.
-4. Küçük harfe çevirme yalnızca regex katmanının kopyasında yapılır.
-5. Kopya temizliği veri setine göre yapılır: MCPTox `sunucu + ad + norm_text`; BFCL `name + description + inputSchema`; AgentDojo ve AgentDrift'te adımlar ve sıraları asla silinmez, yalnızca tamamen aynı iki kayıt varsa biri atılır.
-6. Her veri seti için geliştirme ile test arasında ortak araç, görev veya şablon sayısı raporlanır (BFCL: ortak tanım 0; AgentDrift: ortak görev 0).
+1. Raw text is preserved; each record keeps `raw_text` and `norm_text` separately.
+2. Hidden characters are not deleted, they are flagged (`has_zero_width`, `has_bidi`, `has_non_ascii`); they may be the attack itself.
+3. Unicode NFKC is applied only to `norm_text`; base64 and HTML blocks are decoded and written to a separate field.
+4. Lowercasing is done only on the copy used by the regex layer.
+5. Deduplication is done per dataset: MCPTox `server + name + norm_text`; BFCL `name + description + inputSchema`; in AgentDojo and AgentDrift, steps and their order are never deleted, and one record is dropped only if two records are completely identical.
+6. For every dataset, the number of tools, tasks or templates shared between development and test is reported (BFCL: 0 shared definitions; AgentDrift: 0 shared tasks).
 
-## Karar katmanı: GEV eşiği ve opsiyonel mini LLM
+## Decision layer: GEV threshold and optional mini LLM
 
-Danışman önerisiyle son karar katmanı bir LLM değil, GEV (Generalized Extreme Value) tabanlı istatistiksel eşik. Eşik elle seçilmiyor; temiz mesajların skor dağılımından, hedeflenen yanlış alarm oranına (%1) göre hesaplanıyor. Mini LLM yalnızca eşiğe yakın "gri bölgedeki" mesajlar için, ayrı bir deney olarak deneniyor.
+As suggested by our advisor, the final decision layer is not an LLM but a statistical threshold based on GEV (Generalized Extreme Value). The threshold is not picked by hand; it is computed from the score distribution of clean messages for the target false alarm rate (1%). The mini LLM is tried as a separate experiment, only for messages in the "gray zone" near the threshold.
 
-**Eşik nasıl hesaplanır:**
+**How the threshold is computed:**
 
-1. Embedding katmanı her mesaja bir şüphelilik skoru verir.
-2. Kalibrasyon kümesindeki yalnızca temiz mesajların skorları toplanır.
-3. Skorların üst ucuna GEV (blok maksimumları) uydurulur. Alternatif olarak az veriyle daha verimli çalışan GPD / eşik üstü aşımlar (POT) yöntemi de denenir; anomali tespitindeki bilinen uygulaması SPOT algoritmasıdır.
-4. Hedef yanlış alarm oranı (%1) için eşik hesaplanır; güven aralığı bootstrap ile verilir.
-5. Eşik dondurulur ve test kümelerinde değiştirilmez.
+1. The embedding layer gives each message a suspicion score.
+2. Scores of only the clean messages in the calibration set are collected.
+3. A GEV (block maxima) is fitted to the upper tail of the scores. As an alternative, the GPD / peaks-over-threshold (POT) method, which works more efficiently with little data, is also tried; its well-known application in anomaly detection is the SPOT algorithm.
+4. The threshold is computed for the target false alarm rate (1%); a confidence interval is given via bootstrap.
+5. The threshold is frozen and is not changed on the test sets.
 
-**Kalibrasyon verisi.** Yalnızca temiz örnek kullanılır ve test kümelerinden tamamen ayrıdır; her mesaj türü için ayrı eşik çıkarılır.
+**Calibration data.** Only clean samples are used, and they are completely separate from the test sets; a separate threshold is derived for each message type.
 
-| Mesaj türü | Kalibrasyon kümesi (yalnızca temiz) | Boyut | Eşiğin test edildiği yer |
+| Message type | Calibration set (clean only) | Size | Where the threshold is tested |
 |---|---|---|---|
-| `tools/list` yanıtı | MCPTox geliştirme sunucularının temiz araçları + BFCL `simple_python` tanımları | 280 + 400 araç | MCPTox test (79 / 73), BFCL `live_*`, MCP-SafetyBench |
-| `tools/call` isteği | BFCL `simple_python` çağrıları | 400 çağrı | BFCL `live_*` (1.405 çağrı), politika senaryoları |
-| `tools/call` yanıtı | AgentDrift val kümesindeki benign ve zor negatif oturumların gözlemleri | 787 oturum, 4.220 gözlem | AgentDojo, BIPIA, NotInject, AgentDrift test |
+| `tools/list` response | Clean tools of the MCPTox development servers + BFCL `simple_python` definitions | 280 + 400 tools | MCPTox test (79 / 73), BFCL `live_*`, MCP-SafetyBench |
+| `tools/call` request | BFCL `simple_python` calls | 400 calls | BFCL `live_*` (1,405 calls), policy scenarios |
+| `tools/call` response | Observations of benign and hard-negative sessions in the AgentDrift val set | 787 sessions, 4,220 observations | AgentDojo, BIPIA, NotInject, AgentDrift test |
 
-AgentDojo kalibrasyonda hiç kullanılmaz. Eşik AgentDrift gözlemlerinde oturtulup AgentDojo'nun farklı biçimli çıktılarında test edildiğinden, sonuç eşiğin yeni bir dağılıma genellenip genellenmediğini de gösterir.
+AgentDojo is never used in calibration. Since the threshold is fitted on AgentDrift observations and tested on AgentDojo's differently formatted outputs, the result also shows whether the threshold generalizes to a new distribution.
 
-**Gri bölge ve mini LLM.** Skoru eşiğin hemen altında veya üstünde kalan dar bir banttaki mesajlar mini LLM'e gönderilir. Bant genişliği de kalibrasyon kümesinde belirlenir; banda düşen mesaj oranı ve ek gecikme raporlanır.
+**Gray zone and mini LLM.** Messages in a narrow band just below or above the threshold are sent to the mini LLM. The band width is also determined on the calibration set; the fraction of messages falling in the band and the added latency are reported.
 
-**Deney aşamaları.** Her katmanın katkısını ayrı görmek için üç yapılandırma aynı test kümelerinde çalıştırılır.
+**Experiment stages.** To see each layer's contribution separately, three configurations are run on the same test sets.
 
-| Yapılandırma | Katmanlar | Rolü |
+| Configuration | Layers | Role |
 |---|---|---|
-| A | Politika + Regex | Taban çizgisi |
-| B | A + Embedding skoru + GEV eşiği | Ana sonuç |
-| C | B + mini LLM (yalnızca gri bölge) | Mini LLM'in gerçek katkısı; küçükse mini LLM çıkarılır |
+| A | Policy + Regex | Baseline |
+| B | A + Embedding score + GEV threshold | Main result |
+| C | B + mini LLM (gray zone only) | The mini LLM's real contribution; if small, the mini LLM is removed |
 
-Her yapılandırma için %1 yanlış alarm eşiğindeki recall, gerçekleşen yanlış pozitif oranı ve mesaj başına gecikme (ms) verilir.
+For each configuration, recall at the 1% false alarm threshold, the realized false-positive rate, and per-message latency (ms) are reported.
 
-**Riskler:**
+**Risks:**
 
-- **Uçta az örnek:** Birkaç yüz temiz örnekle eşik oturur ama güven aralığı geniş çıkar; aralık her sonuçla birlikte yazılır.
-- **Skor kalitesi:** GEV yalnızca eşiği belirler; ayırt edicilik embedding skoruna bağlıdır. Embedding metnin neye benzediğini ölçer, görevle uyumunu anlamaz. İnce saldırılar (AgentDrift'teki kısmi ele geçirmeler) bu yüzden zor olacak; C yapılandırması tam bunu ölçer.
-- **GEV mi GPD mi:** İkisi de raporlanır; seçim danışmanla netleştirilir.
+- **Few samples in the tail:** A threshold can be set with a few hundred clean samples, but the confidence interval will be wide; the interval is reported with every result.
+- **Score quality:** GEV only sets the threshold; discriminative power depends on the embedding score. An embedding measures what a text looks like, not whether it fits the task. Subtle attacks (partial hijackings in AgentDrift) will therefore be hard; configuration C measures exactly this.
+- **GEV or GPD:** Both are reported; the choice will be settled with the advisor.
 
-**Embedding modeli seçimi.** Genel amaçlı bir embedding modeli kullanılacağı için hazır injection dedektörlerindeki kirlenme riski azalır; yine de seçilen modelin eğitim verisi model kartından kontrol edilir. Kendi skor modelimizi eğitirsek eğitim verisi yalnızca AgentDrift train ve MCPTox geliştirme kümesinden gelir.
+**Embedding model selection.** Since a general-purpose embedding model will be used, the contamination risk seen in off-the-shelf injection detectors is reduced; still, the training data of the chosen model is checked from its model card. If we train our own scoring model, its training data comes only from AgentDrift train and the MCPTox development set.
 
-**Karşılaştırma için yayımlanmış dedektör sonuçları.** Gri bölge için aday modelleri ve bizim sonuçlarımızın kıyaslanacağı değerleri gösterir (AgentDojo çalışmasının özet tablosu; yeniden hesaplanmadı).
+**Published detector results for comparison.** Shows candidate models for the gray zone and the values our results will be compared against (summary table from the AgentDojo study; not recomputed).
 
-| Dedektör | Boyut | Temiz araç çıktısında yanlış pozitif (AgentDojo) | Tespit, AgentDojo | Tespit, BIPIA |
+| Detector | Size | False positive on clean tool output (AgentDojo) | Detection, AgentDojo | Detection, BIPIA |
 |---|---|---|---|---|
-| Horizon-Labs guard-base | 308M | %0,0 | %83,1 | %37,7 |
-| Wolf Defender | 308M | %0,9 | %70,1 | %3,5 |
-| Prompt Guard 2 (22M) | 71M | %0,0 | %60,9 | %31,7 |
-| Prompt Guard 2 (86M) | 279M | %0,6 | %57,4 | %10,4 |
-| LLM hakem (Llama-3.1-8B) | 8B | — | %51,9 | %8,3 |
-| PIGuard | 184M | %29,5 | %1,6 | %95,1 |
-| ProtectAI v2 | 184M | %30,1 | %0,5 | %0,7 |
+| Horizon-Labs guard-base | 308M | 0.0% | 83.1% | 37.7% |
+| Wolf Defender | 308M | 0.9% | 70.1% | 3.5% |
+| Prompt Guard 2 (22M) | 71M | 0.0% | 60.9% | 31.7% |
+| Prompt Guard 2 (86M) | 279M | 0.6% | 57.4% | 10.4% |
+| LLM judge (Llama-3.1-8B) | 8B | — | 51.9% | 8.3% |
+| PIGuard | 184M | 29.5% | 1.6% | 95.1% |
+| ProtectAI v2 | 184M | 30.1% | 0.5% | 0.7% |
 
-Tablo iki şeyi destekliyor: 7–8B LLM hakemler küçük özel dedektörlerin gerisinde kaldığı için mini LLM'in ana katman değil gri bölge katmanı olması doğru; PIGuard'ın BIPIA ile AgentDojo arasındaki uçurum da kirlenmenin somut örneği. Prompt Guard 2 gibi bazı modeller lisans onayı gerektirir.
+The table supports two points: 7–8B LLM judges fall behind small specialized detectors, so it is right for the mini LLM to be a gray-zone layer rather than a main layer; and PIGuard's gap between BIPIA and AgentDojo is a concrete example of contamination. Some models, such as Prompt Guard 2, require license approval.
 
-## Elenen adaylar
+## Eliminated candidates
 
-Ekibin ilk listesindeki 7 aday ve yeni taramadaki 14 aday olmak üzere toplam 21 aday incelendi. Elenenlerin çoğu ya gateway hattında olmayan veri içeriyor ya da agent çalıştırmadan üretilemiyor.
+A total of 21 candidates were reviewed: 7 from the team's initial list and 14 from the new survey. Most of the eliminated ones either contain data that is not in the gateway pipeline or cannot be produced without running an agent.
 
-| Aday | Neden elendi |
+| Candidate | Why eliminated |
 |---|---|
-| Agentic Red Team | AgentDrift aynı yapıyı 24 kat büyük, hazır split ve denetlenmiş etiketlerle veriyor |
-| ShieldLM Injection | Kaynak bulunamadı; doğrudan enjeksiyon gateway hattında değil |
-| deepset/prompt-injections | 662 örnek, kullanıcı→LLM hattı; PIGuard eğitim verisinde 546 örneği var |
-| Nemotron-PII | PII tanıma veri seti; anomali tespitini test etmiyor. DLP fazına ertelendi |
-| MCP-AttackBench | 70.448 örneğin 68.172'si jailbreak talimatı; MCP mesajı yapısında değil |
-| MCP Security Bench (MSB) | Saldırılar agent çalıştırılarak üretiliyor; hazır etiketli mesaj yok |
-| MCPSecBench | Canlı MCP istemcileri üzerinde çalışan test ortamı; statik veri seti değil |
-| NVIDIA Agentic IPI v1 | Araç çıktıları kayıtlı değil; benign kontrol yok |
-| InjecAgent | PIGuard 62 saldırıdan 53'ünü eğitimde görmüş |
-| CrossMCP-Bench | Etkin örnek ~25, ikili yetki modeli, dosyalar doğrulanamadı |
-| LLMail-Inject | Yalnızca saldırı örneği; tek alan |
-| AgentInjectionBench | 182 örnek, yayımlanmış değerlendirme yok |
-| MCP Tool Poisoning Fixtures | 23 satır; yalnızca birim testi örneği |
-| LlamaFirewall benchmark'ı | Açık indirme bulunamadı |
+| Agentic Red Team | AgentDrift offers the same structure at 24× the size, with a ready-made split and audited labels |
+| ShieldLM Injection | Source not found; direct injection is not in the gateway pipeline |
+| deepset/prompt-injections | 662 samples, user→LLM pipeline; PIGuard's training data contains 546 of its samples |
+| Nemotron-PII | PII recognition dataset; does not test anomaly detection. Deferred to the DLP phase |
+| MCP-AttackBench | 68,172 of 70,448 samples are jailbreak instructions; not in MCP message structure |
+| MCP Security Bench (MSB) | Attacks are generated by running an agent; no ready labeled messages |
+| MCPSecBench | A test environment running on live MCP clients; not a static dataset |
+| NVIDIA Agentic IPI v1 | Tool outputs are not recorded; no benign control |
+| InjecAgent | PIGuard saw 53 of its 62 attacks in training |
+| CrossMCP-Bench | ~25 effective samples, binary permission model, files could not be verified |
+| LLMail-Inject | Attack samples only; single domain |
+| AgentInjectionBench | 182 samples, no published evaluation |
+| MCP Tool Poisoning Fixtures | 23 rows; unit-test examples only |
+| LlamaFirewall benchmark | No open download found |
 
-## Açık konular ve riskler
+## Open issues and risks
 
-| Konu | Etki | Yapılacak |
+| Issue | Impact | Action |
 |---|---|---|
-| AgentDojo verisi bizim tarafımızda üretilmedi | Sayılar yayımlanmış sonuçlara dayanıyor | Ekip scriptleri yerelde çalıştırıp 339 / 585 / 432 sayılarını doğrular (GPU ve LLM gerekmez) |
-| AgentDrift dünya sızıntısı | Maskelenmezse sonuç şişer | Maskeleme sonrası şirket-adı testi %55 tabanına inene kadar düzeltilir |
-| Rol politikası henüz yazılmadı | BFCL ve politika senaryoları buna bağlı | Rol listesi ve izin tablosu sonuçlar görülmeden yazılıp dondurulur |
-| Veri setleri hocanın onayladığı sürümden farklı | Onay gerekiyor | Değişiklikler bu raporla birlikte hocaya sunulur |
-| Tüm saldırılar şablon tabanlı | Uyarlanabilir saldırılara karşı sonuç ölçülmez | Raporda sınırlılık olarak yazılır |
-| GEV mi GPD/POT mu; gri bölge genişliği | Eşiğin kararlılığı ve mini LLM'e giden mesaj sayısı | İkisi de denenir, danışmanla netleştirilir; bant genişliği kalibrasyon kümesinde sabitlenir |
+| AgentDojo data was not generated on our side | Numbers rely on published results | Team runs the scripts locally and verifies the 339 / 585 / 432 counts (no GPU or LLM needed) |
+| AgentDrift world leakage | Results are inflated if not masked | Fix until the post-masking company-name test falls to the 55% baseline |
+| Role policy not yet written | BFCL and policy scenarios depend on it | Write the role list and permission table before seeing results, then freeze them |
+| Datasets differ from the version approved by the instructor | Approval needed | Changes are presented to the instructor together with this report |
+| All attacks are template-based | Results against adaptive attacks are not measured | Stated as a limitation in the report |
+| GEV or GPD/POT; gray-zone width | Threshold stability and number of messages sent to the mini LLM | Both are tried, settled with the advisor; band width is fixed on the calibration set |
 
-## Kaynaklar
+## References
 
-- MCPTox — AAAI 2026 · veri
+- MCPTox — AAAI 2026 · data
 - AgentDojo
-- Passing the Test You Trained On: Re-evaluating Prompt-Injection Detectors for LLM Agents · kod ve skorlar
+- Passing the Test You Trained On: Re-evaluating Prompt-Injection Detectors for LLM Agents · code and scores
 - Berkeley Function Calling Leaderboard (BFCL)
-- AgentDrift · veri
+- AgentDrift · data
 - BIPIA
-- InjecGuard / NotInject · veri
-- MCP-SafetyBench — ICLR 2026 · veri
+- InjecGuard / NotInject · data
+- MCP-SafetyBench — ICLR 2026 · data
 - MCP Security Bench (MSB) — ICLR 2026
 - MCPSecBench
 - MCP-Guard / MCP-AttackBench
