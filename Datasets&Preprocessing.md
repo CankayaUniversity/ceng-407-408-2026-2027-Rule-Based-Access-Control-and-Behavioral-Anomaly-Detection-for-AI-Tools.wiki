@@ -65,7 +65,7 @@ Rapordaki iddiaların çoğu, veri dosyaları indirilip kendi yazdığımız kod
 
 **Ekibin yapması gereken tek doğrulama:** AgentDojo scriptlerini kendi bilgisayarınızda çalıştırıp 339 / 585 / 432 sayılarının tuttuğunu görmek. GPU ve LLM gerekmiyor.
 
-## Kart 1 — MCPTox (tool poisoning)
+## MCPTox (tool poisoning)
 
 Tool poisoning için gerçek MCP sunucularına dayanıp her zehirli aracın temiz ikizini de veren taranan tek veri seti. AAAI 2026'da yayımlandı.
 
@@ -84,7 +84,7 @@ Tool poisoning için gerçek MCP sunucularına dayanıp her zehirli aracın temi
 
 > **Dikkat:** Zehirli araçların adları anlamsız (`qubit`, `cloud`). Model açıklamayı değil adı öğrenebileceği için ad ve açıklama ayrı tutulur; adsız bir varyant da test edilir.
 
-## Kart 2 — AgentDojo (indirect prompt injection)
+## AgentDojo (indirect prompt injection)
 
 AgentDojo, araç yanıtına gömülü saldırıyı gerçek bir agent'ın okuyacağı biçimde veriyor; temiz çıktılar da saldırılı çıktılarla aynı görevlerden geliyor. Kontrol ettiğimiz PIGuard eğitim verisinde AgentDojo yok; seçilecek diğer dedektörler için model kartı ayrıca kontrol edilecek.
 
@@ -106,7 +106,7 @@ AgentDojo, araç yanıtına gömülü saldırıyı gerçek bir agent'ın okuyaca
 >
 > **Saldırılar** AgentDojo'nun hazır şablonları; uyarlanabilir (adaptive) saldırı değil. Raporda sınırlılık olarak yazılır.
 
-## Kart 3 — BFCL v4 (benign baz)
+## BFCL v4 (benign baz)
 
 BFCL, gateway'in meşru trafiği engelleyip engellemediğini ölçen en büyük temiz kaynak: 1.682 tekil araç tanımı ve 1.805 doğru çağrı. AgentDojo'nun temiz çıktıları yanıt tarafını, BFCL ise tanım ve istek tarafını kapsıyor.
 
@@ -124,7 +124,7 @@ BFCL, gateway'in meşru trafiği engelleyip engellemediğini ölçen en büyük 
 
 > **Dikkat:** BFCL açıklamaları MCPTox'unkilerden kısa ve farklı üslupta. Dedektör üslubu öğrenmesin diye tool poisoning'in temiz kıyası önce MCPTox'un kendi temiz araçlarıyla yapılır; BFCL ikinci, bağımsız kontrol olur.
 
-## Kart 4 — AgentDrift (oturum düzeyi tespit)
+## AgentDrift (oturum düzeyi tespit)
 
 AgentDrift, adım adım etiketlenmiş 12.536 agent oturumu veriyor. Gateway'in saldırıyı hangi mesajda ve ne kadar gecikmeyle yakaladığını doğrudan ölçmeyi sağlıyor. Bizim testlerimiz iki sızıntı riski buldu; ikisi de aşağıdaki adımlarla kapatılıyor.
 
