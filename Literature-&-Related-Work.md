@@ -1,6 +1,6 @@
-# Literature & Related Work
+# Rule-Based Access Control and Behavioral Anomaly Detection for AI Tools
 
-**Project — Rule-Based Access Control and Behavioral Anomaly Detection for AI Tools**
+# Literature & Related Work
 
 ## 1. Introduction
 
