@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="assets/project-header.svg" width="100%" alt="Rule-Based Access Control and Behavioral Anomaly Detection for AI Tools">
-</p>
+<h1 align="center">Rule-Based Access Control and Behavioral Anomaly Detection for AI Tools</h1>
 
 <p align="center">
   <strong>Project Team</strong><br>
@@ -24,22 +22,21 @@ An agent can make a series of valid requests at an unusual rate. **Only the acce
 
 ## Explore the Wiki
 
-### [Literature & Related Work](Literature-and-Related-Work.md)
+### [Literature & Related Work](https://github.com/CankayaUniversity/ceng-407-408-2026-2027-Rule-Based-Access-Control-and-Behavioral-Anomaly-Detection-for-AI-Tools/wiki/Literature-&-Related-Work)
 
 Start with the distinction between authorization and anomaly detection, then compare four studies on MCP security, API behavior, and model generalization.
 
-[Introduction](Literature-and-Related-Work.md#1-introduction) · [Theoretical Background](Literature-and-Related-Work.md#2-theoretical-background) · [Related Work](Literature-and-Related-Work.md#3-related-work)
+[Introduction](https://github.com/CankayaUniversity/ceng-407-408-2026-2027-Rule-Based-Access-Control-and-Behavioral-Anomaly-Detection-for-AI-Tools/wiki/Literature-&-Related-Work#1-introduction) · [Theoretical Background](https://github.com/CankayaUniversity/ceng-407-408-2026-2027-Rule-Based-Access-Control-and-Behavioral-Anomaly-Detection-for-AI-Tools/wiki/Literature-&-Related-Work#2-theoretical-background) · [Related Work](https://github.com/CankayaUniversity/ceng-407-408-2026-2027-Rule-Based-Access-Control-and-Behavioral-Anomaly-Detection-for-AI-Tools/wiki/Literature-&-Related-Work#3-related-work)
 
-### Planned Documentation
+### [Datasets & Preprocessing](https://github.com/CankayaUniversity/ceng-407-408-2026-2027-Rule-Based-Access-Control-and-Behavioral-Anomaly-Detection-for-AI-Tools/wiki/Datasets&Preprocessing)
 
-| Page | What it will cover |
-|---|---|
-| Project Plan | Team responsibilities, milestones, and project risks |
-| Dataset Description & Preprocessing | API data, label definitions, and features that can be measured consistently in API and MCP sessions |
-| Methodology | Local MCP setup, access checks, session logging, and model evaluation |
+Review the API data, label definitions, and preparation steps for session analysis.
 
-## Research Question
+### Project Plan
 
-> Can a Random Forest trained on labeled API access records distinguish normal from anomalous MCP sessions without retraining?
+Team responsibilities, milestones, and project risks.
 
-We will compare the saved model’s performance on held-out API records and independently labeled MCP sessions. Keeping preprocessing and feature definitions fixed will let us examine how performance changes across the two environments.
+### Methodology
+
+Local MCP setup, rule-based access checks, session logging, and evaluation of the saved Random Forest model on API and MCP sessions.
+
