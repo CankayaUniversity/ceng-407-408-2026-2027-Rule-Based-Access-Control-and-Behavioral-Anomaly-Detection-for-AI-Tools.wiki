@@ -8,4 +8,4 @@
 | Sena Şimşek | 202311066 |
 | Elvin Peren Demirel | 202211021 | 
 
-## Adviser : ARDA SEZEN
+## Advisor : ARDA SEZEN
