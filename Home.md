@@ -1,5 +1,4 @@
-<h1 align="center"><img width="2200" height="496" alt="image" src="https://github.com/user-attachments/assets/b6aee26d-0f64-473f-8148-291f66a4b311" /></h1>
-
+img width="2200" height="496" alt="image" src="https://github.com/user-attachments/assets/b6aee26d-0f64-473f-8148-291f66a4b311" /
 <p align="center">
   <strong>Project Team</strong><br>
   Başak Akdoğan · Sena Şimşek · Elvin Peren Demirel · Berranur Yüceaktaş
