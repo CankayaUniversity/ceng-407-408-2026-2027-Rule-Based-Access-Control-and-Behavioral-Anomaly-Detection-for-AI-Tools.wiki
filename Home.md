@@ -1,4 +1,4 @@
-<h1 align="center">Rule-Based Access Control and Behavioral Anomaly Detection for AI Tools</h1>
+<h1 align="center"><img width="2200" height="496" alt="image" src="https://github.com/user-attachments/assets/b6aee26d-0f64-473f-8148-291f66a4b311" /></h1>
 
 <p align="center">
   <strong>Project Team</strong><br>
