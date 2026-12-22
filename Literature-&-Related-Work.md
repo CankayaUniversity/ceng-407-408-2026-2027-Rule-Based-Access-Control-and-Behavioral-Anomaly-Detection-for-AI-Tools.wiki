@@ -1,315 +1,68 @@
-# Project: A Zero-Trust Policy Proxy and Anomaly Detection Gateway for MCP
+# Literature & Related Work
 
-# 1. Introduction
+**Project — Rule-Based Access Control and Behavioral Anomaly Detection for AI Tools**
 
-The Model Context Protocol (MCP) provides a standardized interface through which Large Language Model (LLM) agents can discover and interact with external tools, services, and data sources. Although this architecture improves interoperability and enables more capable AI applications, it also introduces security risks associated with untrusted tool descriptions, external content, tool invocation parameters, and server responses.
+## 1. Introduction
 
-Unlike conventional applications, LLM agents may interpret external content as instructions and use it to determine subsequent actions. As a result, an attacker may influence an agent without directly modifying the original user request. Examples include tool poisoning, indirect prompt injection, unauthorized tool invocation, privilege escalation, and sensitive information exfiltration.
+An AI application can use the Model Context Protocol (MCP) to call external tools. Consider a client that sends dozens of valid requests to an approved calculator tool in a few seconds. Each request may satisfy the access policy, yet the pattern may be unusual for a session. Conversely, a single rejected request may simply reflect a typing error.
 
-Recent research has investigated these risks through threat modeling, security benchmarks, runtime inspection, semantic detection, and structured control of tool execution.
+This distinction motivates two complementary parts of our proposed project. Rules will determine whether a tool may run. A Random Forest trained on labeled API access data will separately flag unusual MCP sessions for analysis. This review examines the evidence for both approaches and the challenges of applying a classifier to a new data source.
 
-This literature review examines six relevant studies: MCP-GUARD, ShieldMCP, MCP Threat Modeling, MCPTox, MindGuard, and IPIGuard. The objective is to identify their contributions and limitations and determine how they inform the design of our proposed Zero-Trust MCP Security Gateway.
+## 2. Theoretical Background
 
-# 2. Related Work
+### 2.1 Rule-based access control
 
-## 2.1 MCP-GUARD: Multi-Stage Defense-in-Depth
+A default-deny policy requires explicit permission before a tool can run [1]. In an allowlist, the presence of a tool establishes whether it is permitted. Parameter validation answers a separate question about whether the supplied arguments meet the tool’s requirements. For example, a calculator may be permitted while a request missing a required operand is invalid. Recording the reason for rejection preserves this distinction.
 
-Research problem
+### 2.2 Session-level anomaly detection
 
-MCP-enabled agents are exposed to adversarial instructions through interactions with external tools. Traditional filtering approaches may detect explicit malicious patterns but struggle with context-dependent and semantically disguised attacks.
+A session groups related calls so that their timing and frequency can be analyzed together [2]. Candidate features include session duration, call count, mean time between requests and the number of distinct tools used. A session label describes the overall behavior. Assigning an anomaly label solely because a request was rejected would conflate behavior with authorization.
 
-Proposed approach
+### 2.3 Random Forest and cross-dataset generalization
 
-Xing et al. propose MCP-GUARD, a multi-stage defense framework combining lightweight static scanning, neural detection, and an LLM-based arbitration mechanism.
+Random Forest combines predictions from multiple decision trees. In supervised binary classification, labeled examples teach the model to distinguish two classes, such as normal and anomalous access behavior [3].
 
-The system first identifies suspicious content using inexpensive checks. More complex cases are evaluated using learned semantic representations, and an arbitration stage combines the available detection signals.
+A held-out test split measures performance on unseen observations from the training source. Cross-dataset evaluation examines whether the learned patterns also apply to a different source [4]. This requires consistent feature definitions. For example, a count of distinct API endpoints may overstate operation diversity if several endpoints serve the same function. Comparing that count with the number of distinct MCP tools requires checking what each count represents.
 
-The authors also introduce MCP-AttackBench, a benchmark containing more than 70,000 attack-related samples designed to support systematic evaluation.
+## 3. Related Work
 
-Evaluation and findings
+### 3.1 Access control and behavioral monitoring in MCP
 
-The study reports 96.01% accuracy for its fine-tuned E5-based adversarial-prompt detector. This result supports the usefulness of semantic detection, although it should not be interpreted as an end-to-end security guarantee for arbitrary MCP deployments.
+Mishra’s ZT-MCP [1, pp. 4–6] evaluates each invocation against capability and attribute policies. The architecture also verifies tool identity, filters outputs and records activity. The author reports that the prototype blocked all tested attacks across a fixed evaluation of 35 executions. This limited set of scenarios makes the result specific to the tested configuration. Our project will use a narrower mechanism for pre-execution checks, combining a configurable default-deny allowlist with parameter validation.
 
-Limitations and relevance
+Zhan et al. [2, Table IV] examine how relationships among calls can reveal suspicious behavior. Their AegisMCP detector represents agents, tools, servers and devices in a temporal graph. In a smart-home setting, the detector achieved an AUROC of 0.985 and a session recall of 55.7% at a threshold selected on validation data to target a 2% false-positive rate. The difference illustrates how a detector with strong overall ranking performance can still miss anomalous sessions at a particular threshold.
 
-MCP-GUARD demonstrates the value of layered inspection but does not, by itself, establish that semantic detection is sufficient for enforcing application-specific authorization requirements.
+These studies examine different units of analysis. ZT-MCP evaluates permission at the point of invocation, while AegisMCP draws evidence from interactions over time. Our project will keep per-call decisions separate from session predictions. We will use numerical session summaries that can also be derived from API records. Classifier predictions will never grant or deny access.
 
-Our project draws on its layered-defense principle while proposing to combine static detection with explicit RBAC/ABAC authorization and inspection of both tool calls and returned content.
+### 3.2 API behavior classification and transfer to MCP
 
-Reference: [1]
+Behbehani et al. [3, §D] compared Random Forest and a linear support vector machine for detecting unusual API access behavior. Their initial experiment reported F-scores of 0.9727 and 0.937, respectively. The study provides a precedent for using Random Forest on labeled API behavior. Because training and test observations came from the same source, these scores leave performance on MCP sessions uncertain.
 
-## 2.2 ShieldMCP: Runtime Security for MCP Tool Interactions
+Cantone et al. [4, §3.3.1 and p. 9] examined this source dependence in network intrusion detection. A Random Forest trained on CIC-IDS2017 achieved an F1-score of 99.79% on its held-out split and 25.76% on CSE-CIC-IDS2018. The size of this decline is specific to those network datasets. The experimental design offers a way to distinguish performance within one source from generalization across sources.
 
-Research problem
+Our project will bring these two lines of work together by training one Random Forest on labeled API data and evaluating the saved pipeline on held-out API data and independently labeled MCP sessions. We will fit preprocessing on the API training split alone and keep the model, transformations and feature definitions fixed during MCP evaluation.
 
-Malicious MCP servers and poisoned tool content may influence agent behavior through tool descriptions, invocation parameters, and tool responses. Defenses must inspect these interactions without requiring substantial changes to existing clients and servers.
+### 3.3 Comparison with the proposed project
 
-Proposed approach
+| Study | Method / Approach | Similarities | Differences | Limitations |
+|---|---|---|---|---|
+| ZT-MCP [1] | CapBAC & ABAC | Rule-based access control | Advanced authorization policies | Limited experimental scope |
+| AegisMCP [2] | GraphSAGE | MCP behavioral monitoring | Graph-based detection | Smart-home-focused evaluation |
+| Open Banking API Security [3] | Random Forest & SVM | API anomaly detection | Same-source evaluation | Limited evidence of generalization |
+| Cross-Dataset Generalization [4] | RF, DT, LDA, XGBoost | Cross-dataset evaluation | Network traffic datasets | Dataset-dependent performance |
 
-Yergattikar presents ShieldMCP, a runtime security framework operating as a transparent proxy between MCP clients and servers.
+## 5. Conclusion
 
-Its inspection pipeline includes:
+The reviewed studies show why permission checks and behavioral monitoring answer different questions. An allowed call can contribute to an unusual session, and a rejected call alone does not establish anomalous behavior. The literature also highlights the limits of using results from one data source to predict performance on another. Whether API access patterns carry over to MCP sessions remains an empirical question for the proposed project.
 
-* Validation of tool descriptions and metadata.
-* Examination of outbound tool-call parameters.
-* Inspection of incoming tool responses.
-* Structural and semantic security checks.
+## 6. References
 
-The framework also provides an interactive demonstration environment for observing attack scenarios and defense decisions.
 
-Evaluation and findings
+[1] S. Mishra, [ZT-MCP: A Zero-Trust Security Architecture for MCP-Connected AI Agents](https://doi.org/10.1109/COINS69995.2026.11715596), IEEE COINS, 2026.
 
-The EMNLP 2026 demonstration paper reports evaluation on 487 attack scenarios and 200 benign scenarios across 40 MCP servers. Its default rule-based backend achieves an 8.6% attack success rate on the evaluated scenarios, with median additional latency below 20 ms.
+[2] Z. Zhan, A. Al Sadi, K. Li and H. Haddadi, [AegisMCP: Online Graph Intrusion Detection for Tool-Augmented LLMs on Edge Devices](https://arxiv.org/abs/2510.19462v2), arXiv:2510.19462v2, 2025.
 
-The authors also report that a fine-tuned classifier performs strongly on in-distribution examples but does not reliably generalize to paraphrased, multilingual, or encoded attacks.
+[3] D. Behbehani, N. Komninos, K. Al-Begain and M. Rajarajan, [Open Banking API Security: Anomalous Access Behaviour](https://doi.org/10.1109/INISTA59065.2023.10310517), INISTA, 2023.
 
-Limitations and relevance
+[4] M. Cantone, C. Marrocco and A. Bria, [On the Cross-Dataset Generalization of Machine Learning for Network Intrusion Detection](https://arxiv.org/abs/2402.10974v1), arXiv:2402.10974v1, 2024.
 
-ShieldMCP is especially relevant because its transparent proxy architecture and bidirectional inspection overlap substantially with our proposed design.
-
-Therefore, our project cannot claim that bidirectional MCP inspection is a new concept. Instead, we will investigate how explicit Zero-Trust authorization, semantic alignment with the original user request, cross-call monitoring, and auditable policy decisions can be integrated and evaluated within a unified gateway.
-
-References: [2], [3]
-
-## 2.3 MCP Threat Modeling and Tool Poisoning Vulnerabilities
-
-Research problem
-
-MCP introduces several interacting components with different trust assumptions. Security failures may occur when external tools, client applications, language models, or authorization services exchange information without adequate validation.
-
-Proposed approach
-
-Huang et al. analyze MCP security using the STRIDE and DREAD frameworks.
-
-STRIDE identifies threat categories including spoofing, tampering, repudiation, information disclosure, denial of service, and elevation of privilege.
-
-DREAD supports risk assessment using damage potential, reproducibility, exploitability, affected users, and discoverability.
-
-The analysis considers six components: the MCP host, MCP client, LLM, MCP server, external data stores, and authorization server.
-
-Findings
-
-The study provides a structured basis for identifying trust boundaries and examining how prompt injection and tool poisoning can affect MCP-based applications.
-
-Limitations and relevance
-
-Threat modeling identifies potential vulnerabilities and security requirements, but it is not a substitute for implementing and experimentally evaluating a complete runtime defense.
-
-Our project uses this work to guide the definition of attacker capabilities, trust boundaries, security policies, and reproducible attack scenarios.
-
-Reference: [4]
-
-## 2.4 MCPTox: Benchmarking Tool Poisoning
-
-Research problem
-
-Tool poisoning occurs when an attacker embeds malicious instructions in tool metadata, particularly tool descriptions. These instructions may influence an agent’s decisions even before the poisoned tool is executed.
-
-Earlier examples of tool poisoning were difficult to compare systematically because they often relied on isolated attack demonstrations.
-
-Proposed approach
-
-Wang et al. introduce MCPTox, a benchmark based on 45 real-world MCP servers and 353 authentic tools.
-
-The published benchmark contains 1,348 malicious test cases across ten risk categories. The authors evaluate 20 LLM agents to investigate their susceptibility to poisoned tool metadata.
-
-Evaluation and findings
-
-The study reports attack success rates reaching 72.8% for one evaluated model, demonstrating that tool poisoning can significantly affect agent behavior.
-
-The findings also suggest that ordinary model-level safety mechanisms do not consistently prevent malicious actions induced by poisoned tool descriptions.
-
-Limitations and relevance
-
-MCPTox primarily serves as an attack benchmark rather than a complete runtime defense framework.
-
-It is directly relevant to our proposed tool registration and metadata inspection module. Its attack scenarios may also inform the construction of malicious MCP tools in our reproducible test environment.
-
-We will investigate which MCPTox scenarios can be adapted to our architecture and evaluation setup.
-
-Reference: [5]
-
-## 2.5 MindGuard: Decision-Level Detection of Tool Poisoning
-
-Research problem
-
-A tool poisoning attack may affect an agent’s decision-making process without requiring the poisoned tool itself to execute. Consequently, defenses that monitor only completed tool executions may miss the source of an attack.
-
-Proposed approach
-
-Wang et al. introduce MindGuard, which examines decision dependencies to detect and attribute tool poisoning.
-
-The approach constructs a Decision Dependence Graph (DDG), using attention-derived signals to represent relationships between concepts involved in an agent’s tool-selection decisions.
-
-Graph-based analysis is then used to identify suspicious dependencies and attribute potential poisoning sources.
-
-Evaluation and findings
-
-The authors report average precision of approximately 94–99% for detecting poisoned invocations and attribution accuracy of approximately 95–100% in their evaluated settings, with processing times below one second.
-
-Limitations and relevance
-
-MindGuard’s approach depends on access to suitable internal model signals. Such access may not be available when using proprietary or externally hosted LLM agents.
-
-Our proposed gateway instead aims to evaluate observable information available at the MCP communication boundary, including the user request, tool metadata, invocation parameters, and interaction history.
-
-MindGuard motivates our investigation of decision-related anomalies, but we do not propose to reproduce its internal attention-based graph mechanism.
-
-Reference: [6]
-
-## 2.6 IPIGuard: Tool Dependency Graph-Based Protection
-
-Research problem
-
-Indirect prompt injection occurs when malicious instructions embedded in external data influence an LLM agent’s behavior.
-
-Even when an agent is performing a legitimate task, untrusted tool responses may cause it to invoke additional tools or perform actions outside the user’s original intention.
-
-Proposed approach
-
-An et al. propose IPIGuard, which models an agent’s intended task execution as a Tool Dependency Graph (TDG).
-
-The framework separates action planning from interactions with untrusted external content. Tool execution is constrained by the planned dependency structure, reducing the possibility that injected instructions trigger unauthorized tool calls.
-
-Evaluation and findings
-
-The authors evaluate IPIGuard using the AgentDojo benchmark and report an improved balance between task effectiveness and resistance to indirect prompt injection.
-
-Limitations and relevance
-
-IPIGuard requires a structured execution-planning mechanism, which may not be directly compatible with every existing MCP client.
-
-Our proposed approach focuses on enforcement at the MCP proxy boundary rather than replacing the agent’s planning architecture.
-
-However, IPIGuard provides an important conceptual foundation: a tool invocation should be consistent with the authorized task, not merely syntactically valid.
-
-Reference: [7]
-
-# 3. Comparative Analysis
-
-The reviewed studies address different parts of the MCP and LLM-agent security problem.
-
-Study	Primary Focus	Main Approach	Relevance to Our Project
-MCP-GUARD	Malicious instruction detection	Static, neural, and LLM-based layered detection	Multi-stage threat inspection
-ShieldMCP	Runtime MCP security	Transparent proxy and bidirectional validation	Proxy architecture and response inspection
-MCP Threat Modeling	Security risk identification	STRIDE and DREAD analysis	Trust boundaries and threat scenarios
-MCPTox	Tool poisoning evaluation	Real-world MCP attack benchmark	Malicious tool test cases
-MindGuard	Poisoned decision detection	Attention-based decision dependence graphs	Decision-level anomaly analysis
-IPIGuard	Indirect prompt injection prevention	Tool Dependency Graph enforcement	Task-intent consistency
-
-## 3.1 Key Observations
-
-Layered defense is important. MCP-GUARD and ShieldMCP indicate that multiple inspection mechanisms can complement one another. Static rules can identify recognizable patterns, while semantic methods can examine more complex threats.
-
-Tool metadata is a security-sensitive input. MCPTox and MindGuard demonstrate that tool poisoning can influence agent decisions before a malicious tool is executed. This motivates inspection during tool discovery, not only at invocation time.
-
-Authorization and semantic safety are different concerns. A tool call may appear semantically reasonable but still violate an explicit permission policy. Conversely, a permitted tool may be invoked with parameters that do not match the user’s intention.
-
-Runtime enforcement must consider performance. Proxy-based defenses introduce additional processing into tool interactions. Their practical usefulness depends on both security effectiveness and acceptable latency.
-
-Existing approaches differ in their integration assumptions. Some inspect MCP traffic, while others require access to model internals or changes to the agent’s planning process. This distinction matters when designing a gateway intended to work with existing MCP clients and servers.
-
-# 4. Research Gap
-
-The reviewed literature provides substantial progress in detecting tool poisoning, preventing indirect prompt injection, and securing MCP communication.
-
-However, the studies emphasize different security mechanisms, evaluation settings, and deployment assumptions. This creates an opportunity to investigate how complementary mechanisms behave when integrated into a single, independently deployed MCP gateway.
-
-Our project focuses on four research questions:
-
-RQ1 — Policy enforcement: How effectively can an MCP proxy enforce explicit RBAC/ABAC authorization policies before tool execution?
-
-RQ2 — Semantic intent alignment: Can a low-latency local language model identify tool invocations that are inconsistent with the original user request while preserving legitimate task execution?
-
-RQ3 — Integrated security inspection: How does combining tool metadata inspection, static checks, authorization, semantic analysis, and response filtering affect attack detection and false-positive rates?
-
-RQ4 — Security-performance trade-off: What additional latency and throughput degradation result from these security controls, individually and in combination?
-
-These questions define a proposed evaluation direction rather than a claim that no existing system provides similar functionality.
-
-In particular, ShieldMCP already demonstrates a closely related proxy-based defense. A meaningful contribution from our project must therefore be established through a precise implementation comparison, reproducible experiments, and clearly identified differences in policy semantics or evaluation methodology.
-
-# 5. Relevance to Our Proposed System
-
-## 5.1 Proposed Architecture
-
-Our system will place a security gateway between an MCP client and one or more MCP servers.
-
-The gateway will inspect communication at three principal stages:
-
-Tool discovery: Inspect tool metadata and descriptions before they are exposed to the agent.
-
-Tool invocation: Evaluate tool-call permissions, suspicious parameter patterns, and semantic alignment with the original user request.
-
-Tool response: Inspect returned content for malicious instructions and potential sensitive-data exposure before forwarding it to the client.
-
-The proposed decision engine will combine the results of these checks to produce an ALLOW, BLOCK, or REVIEW outcome, according to defined policies.
-
-## 5.2 Proposed Security Components
-
-The system is planned to include:
-
-* A bidirectional MCP proxy.
-* Tool registration and metadata inspection.
-* Zero-Trust RBAC/ABAC authorization.
-* Regex-based and heuristic threat detection.
-* Local-model semantic intent alignment.
-* Tool response inspection and filtering.
-* Cross-call anomaly monitoring.
-* Security decision logging and human review.
-
-These components represent the intended architecture. Their effectiveness and compatibility must be demonstrated experimentally.
-
-##  5.3 Evaluation Plan
-
-A reproducible MCP environment will be developed with at least three benign tools and two malicious or poisoned tools.
-
-The evaluation will consider attacks involving tool poisoning, indirect prompt injection, unauthorized tool invocation, and sensitive-data exfiltration.
-
-Proposed metrics include:
-
-* Attack Success Rate (ASR).
-* Detection precision and recall.
-* False-positive rate.
-* Secret leakage rate.
-* End-to-end tool-call latency.
-* Throughput degradation.
-* Legitimate task completion rate.
-
-Where feasible, individual security modules will be disabled in controlled ablation experiments to estimate their contributions.
-
-The applicability of existing benchmarks, including MCPTox, BIPIA, and Garak, will be investigated before selecting the final evaluation suite.
-
-## 5.4 Expected Contribution
-
-The expected contribution of this project is an experimentally evaluated integration of Zero-Trust policy enforcement and semantic security inspection at the MCP communication boundary.
-
-The project will examine whether combining deterministic authorization rules with semantic intent analysis improves the security of tool-using agents, and what performance and usability costs accompany that combination.
-
-The final contribution will be determined by the implemented system and measured results, rather than by architectural claims alone.
-
-# 6. Conclusion
-
-Research on MCP security demonstrates that tool-using LLM agents face threats that cannot be addressed solely through conventional input filtering or model-level safety mechanisms.
-
-MCP-GUARD demonstrates layered detection, ShieldMCP provides a closely related runtime proxy architecture, MCPTox establishes realistic tool poisoning evaluation scenarios, MindGuard examines poisoned decisions, and IPIGuard constrains task execution to reduce indirect prompt injection. MCP threat modeling research provides a structured foundation for identifying risks and trust boundaries.
-
-Building on these studies, our project proposes a Zero-Trust MCP Security Gateway that integrates authorization, static inspection, semantic intent alignment, response filtering, and auditable security decisions.
-
-The central objective is to evaluate the effectiveness and performance of this integration under reproducible benign and malicious MCP scenarios.
-
-# 7. References
-
-[1] W. Xing et al., “MCP-Guard: A Multi-Stage Defense-in-Depth Framework for Securing Model Context Protocol in Agentic AI,” Findings of ACL, 2026. https://arxiv.org/abs/2508.10991
-
-[2] S. Yergattikar, “Securing the Tool Layer: A Threat Taxonomy and Runtime Defense Framework for Model Context Protocol Deployments,” ACL Industry Track, 2026. https://doi.org/10.18653/v1/2026.acl-industry.58
-
-[3] S. Yergattikar, “ShieldMCP: An Interactive System for Runtime Security of Model Context Protocol Tool Calls,” EMNLP System Demonstrations, 2026. https://doi.org/10.18653/2026.emnlp-demos.20
-
-[4] C. Huang, X. Huang, N. P. Tran, and A. M. Fard, “Model Context Protocol Threat Modeling and Analysis of Vulnerabilities to Prompt Injection with Tool Poisoning,” Journal of Cybersecurity and Privacy, vol. 6, no. 3, article 84, 2026. https://doi.org/10.3390/jcp6030084
-
-[5] Z. Wang et al., “MCPTox: A Benchmark for Tool Poisoning on Real-World MCP Servers,” Proceedings of AAAI, vol. 40, no. 42, pp. 35811–35819, 2026. https://doi.org/10.1609/aaai.v40i42.40895
-
-[6] Z. Wang et al., “MindGuard: Tracking, Detecting, and Attributing MCP Tool Poisoning Attack via Decision Dependence Graph,” arXiv:2508.20412, 2025. https://arxiv.org/abs/2508.20412
-
-[7] H. An et al., “IPIGuard: A Novel Tool Dependency Graph-Based Defense Against Indirect Prompt Injection in LLM Agents,” EMNLP, pp. 1023–1039, 2025. https://doi.org/10.18653/v1/2025.emnlp-main.53
