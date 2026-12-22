@@ -59,7 +59,7 @@ Our project will bring these two lines of work together by training one Random F
 | Open Banking API Security [3] | Identify abnormal API access | Random Forest and linear SVM | Both classify labeled API behavior with Random Forest. | We also test the saved model on MCP sessions. |
 | Cantone et al. [4] | Measure generalization across datasets | Four classifiers, including Random Forest | Both compare performance within and across data sources. | They compare network flows across networks. We compare API and MCP sessions. |
 
-**References**
+## References
 
 [1] S. Mishra, [ZT-MCP: A Zero-Trust Security Architecture for MCP-Connected AI Agents](https://doi.org/10.1109/COINS69995.2026.11715596), IEEE COINS, 2026.
 
