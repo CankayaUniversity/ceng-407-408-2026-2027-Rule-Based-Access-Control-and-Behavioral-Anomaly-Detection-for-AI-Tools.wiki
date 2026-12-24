@@ -33,9 +33,11 @@ Start with the distinction between authorization and anomaly detection, then com
 
 Review the API data, label definitions, and preparation steps for session analysis.
 
-### Project Plan
+### [Project Plan](Project-Plan)
 
-Team responsibilities, milestones, and project risks.
+The project timeline, work packages, team responsibilities,
+Gantt chart, risk management strategies, and planned
+activities for CENG 407 and CENG 408.
 
 ### Methodology
 
