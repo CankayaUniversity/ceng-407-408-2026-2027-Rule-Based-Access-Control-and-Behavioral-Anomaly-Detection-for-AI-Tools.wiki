@@ -2,7 +2,6 @@
 
 **Rule-Based Access Control and Behavioral Anomaly Detection for AI Tools**  
 Çankaya University · Computer Engineering · CENG 407–408 · 2026–2027  
-Prepared 24 December 2026
 
 ## 1. Project overview
 
@@ -53,13 +52,8 @@ Team means Başak Akdoğan, Berranur Yüceaktaş, Elvin Peren Demirel and Sena �
 | B8 | Policy and schema tests | Apr–May | Sena | Automate at least 30 checks and report rule outcomes separately from classifier metrics. |
 | B9 | Final report and defense | May–Jun | Team | Reproduce the demo, revise Appendix A and prepare the final report and defense together. |
 
-## 5. CENG 407 — Shared responsibilities
 
-All four members contributed equally to the shared work through 24 December and reviewed each area together. **Başak Akdoğan developed the demo.** All four members reviewed it. The remaining report checks, slide preparation, rehearsal and presentation will be shared equally.
-
-For the exhibition, the team will bring two computers, a spiral-bound report and one signed tracking form per member. All four members will speak in English and share the presentation time equally.
-
-## 6. CENG 408 — Individual responsibilities
+## 5. CENG 408 — Individual responsibilities
 
 | Member | Technical packages | Peer review |
 |---|---|---|
@@ -70,7 +64,7 @@ For the exhibition, the team will bring two computers, a spiral-bound report and
 
 Each member will lead two technical packages, review two others and share B9 equally. The team will review workload weekly and redistribute unfinished tasks if the expected effort becomes uneven. B7 will start once the B3 model is frozen and the B6 sessions have passed independent review.
 
-## 7. Risk management
+## 6. Risk management
 
 | Risk | Planned response |
 |---|---|
@@ -80,7 +74,7 @@ Each member will lead two technical packages, review two others and share B9 equ
 | Private information enters shared material | Use synthetic examples and exclude local accounts, raw user logs and credentials. |
 | Team workloads diverge | Review outstanding tasks and reassign work before the next milestone. |
 
-## 8. Project management and communication
+## 7. Project management and communication
 
 The team will use a shared task board to record responsibilities, dependencies and review decisions. At each weekly meeting, members will check progress against the schedule and agree on the next deliverables. The team will preserve the approved plan and record subsequent changes with their date, reason and impact.
 
