@@ -39,7 +39,7 @@ The project timeline, work packages, team responsibilities,
 Gantt chart, risk management strategies, and planned
 activities for CENG 407 and CENG 408.
 
-### Methodology
+### [Methodology](Methodology)
 
 Local MCP setup, rule-based access checks, session logging, and evaluation of the saved Random Forest model on API and MCP sessions.
 
