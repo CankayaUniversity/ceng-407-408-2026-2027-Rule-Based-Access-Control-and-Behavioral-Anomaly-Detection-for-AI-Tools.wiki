@@ -30,7 +30,7 @@ gantt
     A6 Report and Appendix A :a6, 2026-12-01, 25d
     A7 Presentation and exhibition :a7, 2026-12-01, 28d
     section CENG 408
-    B1 Sentinel integration :b1, 2027-02-01, 59d
+    B1 Desktop Application Integration :b1, 2027-02-01, 59d
     B2 Data and feature definitions :b2, 2027-02-01, 59d
     B3 Model development :b3, 2027-02-01, 59d
     B4 Access rules and logging :b4, 2027-02-01, 59d
