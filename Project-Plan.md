@@ -63,7 +63,7 @@ Team means Başak Akdoğan, Berranur Yüceaktaş, Elvin Peren Demirel and Sena �
 
 | ID | Work package | Period | Proposed lead | Scope |
 |---|---|---|---|---|
-| B1 | Sentinel integration | Feb–Mar | Başak | Connect the interface to the MCP client and distinguish authorization from execution outcomes. |
+| B1 | Desktop Application Integration | Feb–Mar | Başak | Connect the interface to the MCP client and distinguish authorization from execution outcomes. |
 | B2 | Data and feature definitions | Feb–Mar | Berranur | Define units, aggregation, missing values and session boundaries in a reproducible pipeline. |
 | B3 | Model development | Feb–Mar | Elvin | Compare Random Forest with a simple baseline. Freeze the selected pipeline and threshold. |
 | B4 | Access rules and logging | Feb–Mar | Sena | Implement default-deny rules, parameter checks and privacy-preserving event logs. |
