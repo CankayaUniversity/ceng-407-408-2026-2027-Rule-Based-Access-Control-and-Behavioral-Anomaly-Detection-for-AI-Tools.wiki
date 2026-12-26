@@ -27,7 +27,6 @@ An agent can make a series of valid requests at an unusual rate. **Only the acce
 
 Start with the distinction between authorization and anomaly detection, then compare four studies on MCP security, API behavior, and model generalization.
 
-[Introduction](https://github.com/CankayaUniversity/ceng-407-408-2026-2027-Rule-Based-Access-Control-and-Behavioral-Anomaly-Detection-for-AI-Tools/wiki/Literature-&-Related-Work#1-introduction) · [Theoretical Background](https://github.com/CankayaUniversity/ceng-407-408-2026-2027-Rule-Based-Access-Control-and-Behavioral-Anomaly-Detection-for-AI-Tools/wiki/Literature-&-Related-Work#2-theoretical-background) · [Related Work](https://github.com/CankayaUniversity/ceng-407-408-2026-2027-Rule-Based-Access-Control-and-Behavioral-Anomaly-Detection-for-AI-Tools/wiki/Literature-&-Related-Work#3-related-work)
 
 ### [Datasets & Preprocessing](https://github.com/CankayaUniversity/ceng-407-408-2026-2027-Rule-Based-Access-Control-and-Behavioral-Anomaly-Detection-for-AI-Tools/wiki/Datasets&Preprocessing)
 
